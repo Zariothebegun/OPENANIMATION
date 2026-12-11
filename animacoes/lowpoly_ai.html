@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="pt"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Inter';font-weight:700;src:url(fonts/inter-700-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:1920px;overflow:hidden;background:#1b1230}
+#root{position:relative;width:1080px;height:1920px;overflow:hidden;background:#1b1230;font-family:'Inter',sans-serif}
+#c{position:absolute;left:0;top:0;width:1080px;height:1920px;display:block;image-rendering:pixelated;image-rendering:crisp-edges}
+.cap{position:absolute;left:60px;width:880px;top:1272px;text-align:center;font:700 50px/1.1 'Inter';color:#fff21a;letter-spacing:.05em;
+  visibility:hidden;white-space:nowrap;
+  text-shadow:-3px -3px 0 #000,3px -3px 0 #000,-3px 3px 0 #000,3px 3px 0 #000,0 -3px 0 #000,0 3px 0 #000,-3px 0 0 #000,3px 0 0 #000,0 4px 0 #000}
+</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="1080" data-height="1920">
+<canvas id="c" width="360" height="640"></canvas>
+<div class="cap" id="cap1"></div>
+<div class="cap" id="cap2"></div>
+<script type="module">
+import * as THREE from "three";
+
+// Low-poly (PS1/N64) "a IA destruiu o mundo": obelisco aceso ao fundo da avenida, onda de choque,
+// quarteirões a tombar. Mesmo tratamento do /low-poly: render interno 360x640 mostrado a 3x com
+// nearest-neighbour, vértices snapados e dither de 15 bits em todos os materiais.
+const SPEC = __SPEC__;
+const RW = 360, RH = 640;
+document.getElementById('cap1').textContent = SPEC.lines[0];
+document.getElementById('cap2').textContent = SPEC.lines[1] || '';
+let seed = 2026;
+const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+const BG = 0x1b1230;
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: false });
+renderer.setPixelRatio(1); renderer.setSize(RW, RH, false);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 30, 110);
+const camera = new THREE.PerspectiveCamera(52, RW / RH, 0.1, 220);
+
+// ------------------------------------------------------------ PS1 shader patch
+const SNX = (RW / 2).toFixed(1), SNY = (RH / 2).toFixed(1);
+function ps1(m) {
+  m.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      if (gl_Position.w > 0.0) { vec2 sn = vec2(${SNX}, ${SNY});
+        gl_Position.xy = floor(gl_Position.xy / gl_Position.w * sn + 0.5) / sn * gl_Position.w; }`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      { const float BY[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+        ivec2 q = ivec2(mod(gl_FragCoord.xy, 4.0));
+        float th = (BY[q.x + q.y * 4] + 0.5) / 16.0 - 0.5;
+        gl_FragColor.rgb = clamp(floor(gl_FragColor.rgb * 31.0 + th + 0.5) / 31.0, 0.0, 1.0); }`);
+  };
+  m.customProgramCacheKey = () => 'ps1';
+  return m;
+}
+const lam = (o) => ps1(new THREE.MeshLambertMaterial(Object.assign({ flatShading: true }, o)));
+const basic = (o) => ps1(new THREE.MeshBasicMaterial(o));
+
+// ------------------------------------------------------------ pixel textures
+function tex(w, h, draw) {
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d'); g.imageSmoothingEnabled = false; draw(g, w, h);
+  const t = new THREE.CanvasTexture(cv);
+  t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const rgbOf = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+const col = (h, k = 1) => { const [r, g, b] = rgbOf(h); return `rgb(${clamp(r * k, 0, 255) | 0},${clamp(g * k, 0, 255) | 0},${clamp(b * k, 0, 255) | 0})`; };
+const px = (g, x, y, c, w = 1, h = 1) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+const noise = (g, x0, y0, w, h, base, j) => { for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) px(g, x, y, col(base, 1 + (rnd() * 2 - 1) * j)); };
+function uvs(geo, sx, sy) { const a = geo.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * sx, a.getY(i) * sy); return geo; }
+
+const T = {};
+T.wall = tex(32, 32, (g) => {                    // betão dos quarteirões
+  noise(g, 0, 0, 32, 32, 0x8b90a0, .08);
+  for (let y = 0; y < 32; y += 8) for (let x = 0; x < 32; x++) px(g, x, y, col(0x5d6270));
+  for (let x = 0; x < 32; x += 16) for (let y = 0; y < 32; y++) px(g, x, y, col(0x676c7a));
+});
+T.win = tex(32, 32, (g) => {                     // janelas acesas: mapa emissivo (preto = não brilha)
+  g.fillStyle = '#000'; g.fillRect(0, 0, 32, 32);
+  for (let y = 2; y < 32; y += 6) for (let x = 2; x < 32; x += 6) {
+    const r = rnd();
+    px(g, x, y, r < .45 ? col(0xffd98a) : r < .62 ? col(0x8fd6ff) : col(0x141821), 4, 3);
+  }
+});
+T.road = tex(32, 32, (g) => {                    // asfalto com tracejado ao centro
+  noise(g, 0, 0, 32, 32, 0x2e3040, .12);
+  for (let y = 0; y < 32; y += 4) px(g, 16, y, col(0xd8d2b0), 1, 2);
+});
+T.ground = tex(32, 32, (g) => { noise(g, 0, 0, 32, 32, 0x2a2438, .14); for (let k = 0; k < 26; k++) px(g, rnd() * 32 | 0, rnd() * 32 | 0, col(0x201b2c)); });
+T.glow = tex(32, 32, (g) => {
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(220,255,255,1)'); gr.addColorStop(.35, 'rgba(120,232,255,.55)'); gr.addColorStop(1, 'rgba(60,140,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+});
+T.smoke = tex(32, 32, (g) => {
+  const gr = g.createRadialGradient(16, 16, 1, 16, 16, 16);
+  gr.addColorStop(0, 'rgba(214,196,178,.85)'); gr.addColorStop(.55, 'rgba(150,134,124,.45)'); gr.addColorStop(1, 'rgba(90,80,76,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+  for (let k = 0; k < 40; k++) px(g, rnd() * 32 | 0, rnd() * 32 | 0, 'rgba(60,52,48,.18)', 2, 2);
+});
+T.sky = tex(16, 32, (g) => {                     // fim do mundo: roxo em cima, brasa no horizonte
+  const st = [0x120d24, 0x1b1230, 0x2a1740, 0x472049, 0x6b2b49, 0x8f3a44, 0xa85340, 0xb96c3c];
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++) {
+    const f = (y / 31) * 7 + (((x + y) & 1) ? .3 : -.3);
+    px(g, x, y, col(st[clamp(Math.round(f), 0, 7)]));
+  }
+  for (let k = 0; k < 18; k++) px(g, rnd() * 16 | 0, rnd() * 14 | 0, col(0xffffff, .85));
+});
+
+// bitmap 5x7 só para o glifo do obelisco
+const GL = { 'A': ['.###.', '#...#', '#...#', '#####', '#...#', '#...#', '#...#'], 'I': ['.###.', '..#..', '..#..', '..#..', '..#..', '..#..', '.###.'] };
+function bitText(g, str, x, y, s, c) { for (const ch of str) { const gl = GL[ch]; if (gl) gl.forEach((row, j) => { for (let i = 0; i < 5; i++) if (row[i] === '#') px(g, x + i * s, y + j * s, c, s, s); }); x += 6 * s; } }
+T.ai = tex(32, 16, (g) => {
+  g.clearRect(0, 0, 32, 16);
+  bitText(g, 'AI', 4, 2, 2, col(0xa8f6ff));
+});
+
+// ------------------------------------------------------------ helpers
+const plane = (parent, w, h, mat, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1) => {
+  const m = new THREE.Mesh(uvs(new THREE.PlaneGeometry(w, h), sx, sy), mat);
+  m.position.set(x, y, z); m.rotation.set(rx, ry, 0); parent.add(m); return m;
+};
+
+// ------------------------------------------------------------ luz de fim de tarde
+scene.add(new THREE.HemisphereLight(0x6a72c8, 0x2a2030, 1.15));
+const key = new THREE.DirectionalLight(0xffb27a, 0.85); key.position.set(-14, 16, 8); scene.add(key);
+const fill = new THREE.DirectionalLight(0x8fa8ff, 0.35); fill.position.set(12, 10, -6); scene.add(fill);
+const core = new THREE.PointLight(0x78e8ff, 10, 110, 2); core.position.set(0, 30, -34); scene.add(core);
+
+// ------------------------------------------------------------ chão, avenida, céu
+const M = {
+  road: lam({ map: T.road }), ground: lam({ map: T.ground }),
+  sky: basic({ map: T.sky, fog: false }), dark: lam({ color: 0x0e1118 }),
+  band: basic({ color: 0x66f0ff }), ai: basic({ map: T.ai, transparent: true, depthWrite: false }),
+  glow: basic({ map: T.glow, color: 0x9ff0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+};
+plane(scene, 240, 240, M.ground, 0, -0.06, -40, -Math.PI / 2, 0, 30, 30);
+plane(scene, 22, 150, M.road, 0, 0, -34, -Math.PI / 2, 0, 3, 20);
+plane(scene, 200, 110, M.sky, 0, 34, -110, 0, 0, 1, 1);
+
+// ------------------------------------------------------------ o obelisco (a IA)
+const mono = new THREE.Group(); mono.position.set(0, 0, -34); scene.add(mono);
+const bodyGeo = new THREE.CylinderGeometry(2.6, 5.2, 44, 4, 1); bodyGeo.rotateY(Math.PI / 4);
+const body = new THREE.Mesh(bodyGeo, M.dark); body.position.y = 22; mono.add(body);
+const band = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.5, 4, 12), M.band);
+band.position.y = 26; band.rotation.x = Math.PI / 2; mono.add(band);
+const aiPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), M.ai);
+aiPlane.position.set(0, 33.5, 2.3); mono.add(aiPlane);
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), M.glow);
+glow.position.set(0, 31, 1); mono.add(glow);
+const base = new THREE.Mesh(new THREE.RingGeometry(6, 8.4, 12), basic({ color: 0x2b6f8a, side: THREE.DoubleSide }));
+base.rotation.x = -Math.PI / 2; base.position.y = 0.12; mono.add(base);
+
+// ------------------------------------------------------------ a cidade
+const blds = [];
+const PAL = [0x8a93a8, 0x7d8798, 0x9aa2b3, 0x6f7788, 0x8f7f7a, 0x7a8a86];
+for (const side of [-1, 1]) for (let i = 0; i < 7; i++) {
+  const z = 16 - i * 8.4;
+  const h = 9 + rnd() * 18, w = 5.5 + rnd() * 3.5, d = 5.5 + rnd() * 3.5;
+  const x = side * (9.5 + rnd() * 4.5 + i * 0.7);
+  const tint = PAL[(i + (side > 0 ? 3 : 0)) % PAL.length];
+  const geo = uvs(new THREE.BoxGeometry(w, h, d), Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
+  const m = new THREE.Mesh(geo, lam({ map: T.wall, color: tint, emissive: 0xffffff, emissiveMap: T.win }));
+  m.position.set(x, h / 2, z);
+  scene.add(m);
+  blds.push({ m, x, z, h, t0: 1.45 + rnd() * 1.25, dir: rnd() < .5 ? -1 : 1, ax: rnd() < .5 ? 'x' : 'z', amt: 0.3 + rnd() * 0.7, sink: 0.8 + rnd() * 3 });
+}
+
+// onda de choque no asfalto
+const ringMat = basic({ color: 0x9ff0ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+const shock = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), ringMat);
+shock.rotation.x = -Math.PI / 2; shock.position.set(0, 0.14, -34); scene.add(shock);
+
+// poeira levantada pelos quarteirões
+const dustMat = basic({ map: T.smoke, transparent: true, opacity: 0, depthWrite: false, color: 0xcabcaa });
+const dust = [];
+for (let i = 0; i < 26; i++) {
+  const s = 7 + rnd() * 11;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.75), dustMat);
+  m.visible = false; scene.add(m);
+  dust.push({ m, x: (rnd() < .5 ? -1 : 1) * (7 + rnd() * 15), z: 16 - rnd() * 54, y0: 1.5 + rnd() * 3, ph: rnd() });
+}
+
+// ------------------------------------------------------------ câmara + tempo
+const CAM0 = new THREE.Vector3(0, 9.6, 36), CAM1 = new THREE.Vector3(0, 7.4, 21);
+const TGT = new THREE.Vector3(0, 13, -34);
+const cp = new THREE.Vector3();
+function renderAt(t) {
+  const push = smooth(0, 4.8, t);
+  cp.lerpVectors(CAM0, CAM1, push);
+  const sh = 0.42 * (1 - smooth(1.3, 2.5, t));     // tremor depois da onda
+  camera.position.set(cp.x + sh * Math.sin(t * 47), cp.y + sh * Math.cos(t * 39), cp.z);
+  camera.lookAt(TGT);
+
+  // o obelisco pulsa e acende quando a onda passa
+  const lit = smooth(1.2, 2.4, t);
+  band.scale.setScalar(1 + (0.05 + 0.11 * lit) * Math.sin(t * 3.1));
+  M.band.color.setRGB(0.4 + 0.6 * lit, 0.94, 1);
+  M.glow.opacity = 0.28 + 0.5 * lit + 0.06 * Math.sin(t * 6);
+  glow.scale.setScalar(1 + 0.08 * Math.sin(t * 2.3) + 0.35 * lit);
+  M.ai.opacity = 0.55 + 0.45 * lit;
+  core.intensity = 8 + 10 * lit;
+
+  // onda de choque
+  const rk = smooth(1.25, 3.15, t);
+  shock.visible = rk > 0.001 && rk < 0.999;
+  shock.scale.setScalar(1 + rk * 44);
+  ringMat.opacity = 0.9 * (1 - rk);
+
+  // a cidade tomba
+  for (const b of blds) {
+    const k = smooth(b.t0, b.t0 + 0.8, t);
+    b.m.rotation[b.ax] = b.dir * b.amt * k;
+    b.m.position.y = b.h / 2 - b.sink * k;
+    b.m.position.x = b.x + b.dir * 1.1 * k;
+  }
+
+  // poeira
+  dustMat.opacity = 0.62 * smooth(1.7, 2.7, t) * (1 - 0.3 * smooth(4.1, 4.8, t));
+  for (const d of dust) {
+    const y = d.y0 + 2.2 * smooth(1.7, 4.8, t) + 0.4 * Math.sin(t * 1.7 + d.ph * 6.3);
+    d.m.position.set(d.x + 0.6 * Math.sin(t * 0.8 + d.ph * 5), y, d.z);
+    d.m.lookAt(camera.position);
+    d.m.visible = dustMat.opacity > 0.02;
+  }
+
+  camera.updateMatrixWorld();
+  renderer.render(scene, camera);
+
+  document.getElementById('cap1').style.visibility = (t >= 0.3 && t < 2.6) ? 'visible' : 'hidden';
+  document.getElementById('cap2').style.visibility = (t >= 2.6) ? 'visible' : 'hidden';
+}
+window.addEventListener('hf-seek', (e) => renderAt(e.detail.time));
+renderAt(window.__hfThreeTime || 0);
+</script>
+</div>
+</body></html>

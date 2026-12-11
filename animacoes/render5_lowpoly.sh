@@ -8,18 +8,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CAS=${CAS:-/tmp/claude-animation-skills}
-SPEC=animacoes/lowpoly_hachiko.json
-SNAPS=animacoes/lowpoly_hachiko.snaps
+SPEC=animacoes/lowpoly_ia.json
+SNAPS=animacoes/lowpoly_ia.snaps
 OUT=animacoes/out-lowpoly
 
-# 0,8 s o cão à espera · 1,8 s o comboio tapa-o · 2,6 s a revelar
-# 3,6 s vira a cabeça · 4,4 s a neve (o tempo passou)
+# 0,8 s a cidade de pé · 1,8 s a onda a chegar · 2,6 s os quarteirões a tombar
+# 3,6 s a poeira · 4,4 s o obelisco aceso sobre as ruínas
 python3 "$CAS/skills/low-poly/build.py" "$SPEC" --snap 0.8,1.8,2.6,3.6,4.4
 
 rm -rf "$OUT" && mkdir -p "$OUT"
-i=1
-for f in "$SNAPS"/frame-*.png; do cp "$f" "$OUT/frame$i.png"; i=$((i + 1)); done
-test "$i" -eq 6 || { echo "esperava 5 snapshots, vieram $((i - 1))"; exit 1; }
+# o HyperFrames devolve um frame a mais (o fim da composição); ficam os 5 primeiros
+n=0
+for f in "$SNAPS"/frame-*.png; do
+  n=$((n + 1))
+  if [ "$n" -le 5 ]; then cp "$f" "$OUT/frame$n.png"; fi
+done
+echo "snapshots: $(ls "$SNAPS"/frame-*.png | wc -l) -> 5 frames"
+test -f "$OUT/frame5.png" || { echo "faltam frames"; exit 1; }
 
 # 5 frames a 5 fps (0,2 s cada) => 1 s; repetido 4x => 4 s
 ffmpeg -hide_banner -loglevel error -y -framerate 5 -pattern_type glob -i "$OUT/frame*.png" \
