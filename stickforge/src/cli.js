@@ -17,6 +17,8 @@ import { compileScene, drawFrame, FORMATS } from './engine/scene.js';
 const [cmd, file, ...rest] = process.argv.slice(2);
 const flag = (n, d) => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : d; };
 const load = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+// frame(): devolve o JPEG em Buffer; o preview do browser devolve um data URL -> aceita os dois.
+const jpegOf = (d) => (Buffer.isBuffer(d) ? d : Buffer.from(String(d).replace(/^data:[^,]*,/, ''), 'base64'));
 
 if (cmd === 'catalog') { console.log(JSON.stringify(getCatalog(), null, 1)); process.exit(0); }
 if (cmd === 'validate') { const r = normalizeProject(load(file)); console.log(JSON.stringify({ ok: !r.errors.length, errors: r.errors, warnings: r.warnings }, null, 1)); process.exit(r.errors.length ? 1 : 0); }
@@ -31,7 +33,7 @@ if (cmd === 'cframe') { // cframe projecto.json sceneId t -o out.jpg [--quality 
   const q = CQ[flag('--quality', project.meta.quality || 'draft')] || CQ.draft; const [fw, fh] = FORMATS[project.meta.format]; const H = q.h, W = Math.round((fw * H) / fh / 2) * 2;
   const plan = compileScene(sc, { ...project.meta, quant: 1 / q.fps }, {}); const b = buildScene(plan, { fps: q.fps }); const cp = new CinemaPage(); await cp.open(W, H, q); const { loadHooks } = await import('./cinema/render.js'); await cp.setHooks(loadHooks(sc, path.dirname(path.resolve(file))));
   const i = Math.min(b.n - 1, Math.round(t * q.fps)); const t0 = Date.now(); const d = await cp.frame(b.state(i), { cap: { captions: plan.captions, chunks: plan.chunks }, capT: t }, 0.95);
-  fs.writeFileSync(flag('-o', 'out/cframe.jpg'), Buffer.from(d.split(',')[1], 'base64')); console.log(`cframe ${W}x${H} t=${t} (${Date.now() - t0} ms)`); await cp.close(); process.exit(0);
+  fs.writeFileSync(flag('-o', 'out/cframe.jpg'), jpegOf(d)); console.log(`cframe ${W}x${H} t=${t} (${Date.now() - t0} ms)`); await cp.close(); process.exit(0);
 }
 if (cmd === 'review') { // review projecto.json [--dir out/review] [--quality draft] [--n 5] [--refs 'ref/*.png']: frames-chave de cada cena (+ métricas vs referências)
   const { buildScene } = await import('./cinema/director.js'); const { CinemaPage, CQ, loadHooks } = await import('./cinema/render.js'); const { execFileSync } = await import('node:child_process');
@@ -41,7 +43,7 @@ if (cmd === 'review') { // review projecto.json [--dir out/review] [--quality dr
   for (const sc of project.scenes) {
     const plan = compileScene(sc, { ...project.meta, quant: 1 / q.fps }, {}); const b = buildScene(plan, { fps: q.fps }); await cp.setHooks(loadHooks(sc, path.dirname(path.resolve(file))));
     for (let k = 0; k < N; k++) { const i = Math.min(b.n - 1, Math.round(((k + 0.5) / N) * (b.n - 1))); const d = await cp.frame(b.state(i), { cap: { captions: plan.captions, chunks: plan.chunks }, capT: i / q.fps }, 0.92);
-      const f = path.join(dir, `${sc.id}_${String(k).padStart(2, '0')}.jpg`); fs.writeFileSync(f, Buffer.from(d.split(',')[1], 'base64')); const r = { scene: sc.id, t: +(i / q.fps).toFixed(2), file: f };
+      const f = path.join(dir, `${sc.id}_${String(k).padStart(2, '0')}.jpg`); fs.writeFileSync(f, jpegOf(d)); const r = { scene: sc.id, t: +(i / q.fps).toFixed(2), file: f };
       if (refs) { try { r.metrics = execFileSync('python3', [path.join(ROOT, 'tools/measure.py'), 'cmp', f, refs], { encoding: 'utf8' }).trim(); } catch (e) { r.metrics = 'measure falhou'; } } out.push(r); }
   }
   await cp.close(); console.log(JSON.stringify(out, null, 1)); process.exit(0);
