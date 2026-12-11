@@ -17,6 +17,7 @@ html,body{width:1080px;height:1920px;overflow:hidden;background:#1b1230}
 <canvas id="c" width="360" height="640"></canvas>
 <div class="cap" id="cap1"></div>
 <div class="cap" id="cap2"></div>
+<div id="flash" style="position:absolute;left:0;top:0;width:1080px;height:1920px;background:#c8f8ff;opacity:0;pointer-events:none"></div>
 <script type="module">
 import * as THREE from "three";
 
@@ -38,7 +39,7 @@ renderer.setPixelRatio(1); renderer.setSize(RW, RH, false);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(BG);
 scene.fog = new THREE.Fog(BG, 30, 110);
-const camera = new THREE.PerspectiveCamera(52, RW / RH, 0.1, 220);
+const camera = new THREE.PerspectiveCamera(42, RW / RH, 0.1, 260);
 
 // ------------------------------------------------------------ PS1 shader patch
 const SNX = (RW / 2).toFixed(1), SNY = (RH / 2).toFixed(1);
@@ -106,7 +107,7 @@ T.smoke = tex(32, 32, (g) => {
 T.sky = tex(16, 32, (g) => {                     // fim do mundo: roxo em cima, brasa no horizonte
   const st = [0x120d24, 0x1b1230, 0x2a1740, 0x472049, 0x6b2b49, 0x8f3a44, 0xa85340, 0xb96c3c];
   for (let y = 0; y < 32; y++) for (let x = 0; x < 16; x++) {
-    const f = (y / 31) * 7 + (((x + y) & 1) ? .3 : -.3);
+    const f = (y / 31) * 7 + (((x + y) & 1) ? .15 : -.15);
     px(g, x, y, col(st[clamp(Math.round(f), 0, 7)]));
   }
   for (let k = 0; k < 18; k++) px(g, rnd() * 16 | 0, rnd() * 14 | 0, col(0xffffff, .85));
@@ -130,7 +131,7 @@ const plane = (parent, w, h, mat, x, y, z, rx = 0, ry = 0, sx = 1, sy = 1) => {
 scene.add(new THREE.HemisphereLight(0x6a72c8, 0x2a2030, 1.15));
 const key = new THREE.DirectionalLight(0xffb27a, 0.85); key.position.set(-14, 16, 8); scene.add(key);
 const fill = new THREE.DirectionalLight(0x8fa8ff, 0.35); fill.position.set(12, 10, -6); scene.add(fill);
-const core = new THREE.PointLight(0x78e8ff, 10, 110, 2); core.position.set(0, 30, -34); scene.add(core);
+const core = new THREE.PointLight(0x78e8ff, 10, 110, 2); core.position.set(0, 28, -30); scene.add(core);
 
 // ------------------------------------------------------------ chão, avenida, céu
 const M = {
@@ -139,42 +140,42 @@ const M = {
   band: basic({ color: 0x66f0ff }), ai: basic({ map: T.ai, transparent: true, depthWrite: false }),
   glow: basic({ map: T.glow, color: 0x9ff0ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
 };
-plane(scene, 240, 240, M.ground, 0, -0.06, -40, -Math.PI / 2, 0, 30, 30);
-plane(scene, 22, 150, M.road, 0, 0, -34, -Math.PI / 2, 0, 3, 20);
-plane(scene, 200, 110, M.sky, 0, 34, -110, 0, 0, 1, 1);
+plane(scene, 300, 300, M.ground, 0, -0.06, -40, -Math.PI / 2, 0, 36, 36);
+plane(scene, 18, 170, M.road, 0, 0, -34, -Math.PI / 2, 0, 3, 22);
+plane(scene, 220, 130, M.sky, 0, 38, -95, 0, 0, 1, 1);
 
 // ------------------------------------------------------------ o obelisco (a IA)
-const mono = new THREE.Group(); mono.position.set(0, 0, -34); scene.add(mono);
-const bodyGeo = new THREE.CylinderGeometry(2.6, 5.2, 44, 4, 1); bodyGeo.rotateY(Math.PI / 4);
-const body = new THREE.Mesh(bodyGeo, M.dark); body.position.y = 22; mono.add(body);
-const band = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.5, 4, 12), M.band);
-band.position.y = 26; band.rotation.x = Math.PI / 2; mono.add(band);
-const aiPlane = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), M.ai);
-aiPlane.position.set(0, 33.5, 2.3); mono.add(aiPlane);
-const glow = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), M.glow);
-glow.position.set(0, 31, 1); mono.add(glow);
-const base = new THREE.Mesh(new THREE.RingGeometry(6, 8.4, 12), basic({ color: 0x2b6f8a, side: THREE.DoubleSide }));
+const mono = new THREE.Group(); mono.position.set(0, 0, -30); scene.add(mono);
+const bodyGeo = new THREE.CylinderGeometry(3.4, 6, 42, 4, 1); bodyGeo.rotateY(Math.PI / 4);
+const body = new THREE.Mesh(bodyGeo, M.dark); body.position.y = 21; mono.add(body);
+const band = new THREE.Mesh(new THREE.TorusGeometry(5.6, 0.55, 4, 12), M.band);
+band.position.y = 28; band.rotation.x = Math.PI / 2; mono.add(band);
+const aiPlane = new THREE.Mesh(new THREE.PlaneGeometry(5, 2.5), M.ai);
+aiPlane.position.set(0, 34.5, 3); mono.add(aiPlane);
+const glow = new THREE.Mesh(new THREE.PlaneGeometry(34, 34), M.glow);
+glow.position.set(0, 30, 1.4); mono.add(glow);
+const base = new THREE.Mesh(new THREE.RingGeometry(7.4, 10, 12), basic({ color: 0x2b6f8a, side: THREE.DoubleSide }));
 base.rotation.x = -Math.PI / 2; base.position.y = 0.12; mono.add(base);
 
 // ------------------------------------------------------------ a cidade
 const blds = [];
 const PAL = [0x8a93a8, 0x7d8798, 0x9aa2b3, 0x6f7788, 0x8f7f7a, 0x7a8a86];
 for (const side of [-1, 1]) for (let i = 0; i < 7; i++) {
-  const z = 16 - i * 8.4;
-  const h = 9 + rnd() * 18, w = 5.5 + rnd() * 3.5, d = 5.5 + rnd() * 3.5;
-  const x = side * (9.5 + rnd() * 4.5 + i * 0.7);
+  const z = 8 - i * 7.5;
+  const h = 7 + rnd() * 12, w = 5 + rnd() * 3, d = 5 + rnd() * 3;
+  const x = side * (12 + rnd() * 3.5 + i * 0.4);
   const tint = PAL[(i + (side > 0 ? 3 : 0)) % PAL.length];
   const geo = uvs(new THREE.BoxGeometry(w, h, d), Math.max(1, Math.round(w / 3)), Math.max(1, Math.round(h / 3)));
   const m = new THREE.Mesh(geo, lam({ map: T.wall, color: tint, emissive: 0xffffff, emissiveMap: T.win }));
   m.position.set(x, h / 2, z);
   scene.add(m);
-  blds.push({ m, x, z, h, t0: 1.45 + rnd() * 1.25, dir: rnd() < .5 ? -1 : 1, ax: rnd() < .5 ? 'x' : 'z', amt: 0.3 + rnd() * 0.7, sink: 0.8 + rnd() * 3 });
+  blds.push({ m, x, z, h, t0: 1.5 + rnd() * 1.2, dir: rnd() < .5 ? -1 : 1, ax: rnd() < .5 ? 'x' : 'z', amt: 0.1 + rnd() * 0.26, sink: 1.4 + rnd() * 2.4 });
 }
 
 // onda de choque no asfalto
 const ringMat = basic({ color: 0x9ff0ff, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
 const shock = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 40), ringMat);
-shock.rotation.x = -Math.PI / 2; shock.position.set(0, 0.14, -34); scene.add(shock);
+shock.rotation.x = -Math.PI / 2; shock.position.set(0, 0.14, -30); scene.add(shock);
 
 // poeira levantada pelos quarteirões
 const dustMat = basic({ map: T.smoke, transparent: true, opacity: 0, depthWrite: false, color: 0xcabcaa });
@@ -183,12 +184,12 @@ for (let i = 0; i < 26; i++) {
   const s = 7 + rnd() * 11;
   const m = new THREE.Mesh(new THREE.PlaneGeometry(s, s * 0.75), dustMat);
   m.visible = false; scene.add(m);
-  dust.push({ m, x: (rnd() < .5 ? -1 : 1) * (7 + rnd() * 15), z: 16 - rnd() * 54, y0: 1.5 + rnd() * 3, ph: rnd() });
+  dust.push({ m, x: (rnd() < .5 ? -1 : 1) * (9 + rnd() * 16), z: 10 - rnd() * 48, y0: 1.5 + rnd() * 3, ph: rnd() });
 }
 
 // ------------------------------------------------------------ câmara + tempo
-const CAM0 = new THREE.Vector3(0, 9.6, 36), CAM1 = new THREE.Vector3(0, 7.4, 21);
-const TGT = new THREE.Vector3(0, 13, -34);
+const CAM0 = new THREE.Vector3(0, 12.5, 58), CAM1 = new THREE.Vector3(0, 10.5, 42);
+const TGT = new THREE.Vector3(0, 18, -30);
 const cp = new THREE.Vector3();
 function renderAt(t) {
   const push = smooth(0, 4.8, t);
@@ -234,6 +235,7 @@ function renderAt(t) {
 
   document.getElementById('cap1').style.visibility = (t >= 0.3 && t < 2.6) ? 'visible' : 'hidden';
   document.getElementById('cap2').style.visibility = (t >= 2.6) ? 'visible' : 'hidden';
+  document.getElementById('flash').style.opacity = t > 1.22 ? (0.6 * (1 - smooth(1.24, 1.95, t))).toFixed(3) : 0;
 }
 window.addEventListener('hf-seek', (e) => renderAt(e.detail.time));
 renderAt(window.__hfThreeTime || 0);
