@@ -12,20 +12,17 @@ permissions:
 jobs:
   frames:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
-      - name: Instalar dependências
+      - name: Instalar o que o Cinema precisa
         working-directory: stickforge
-        run: |
-          if ! npm ci --no-audit --no-fund; then
-            echo "npm ci falhou; a instalar só o que o Cinema precisa"
-            npm install --no-audit --no-fund --ignore-scripts three@0.170.0 playwright@1.65.1 esbuild@0.28.2 postprocessing@6.39.6
-          fi
+        run: npm install --no-audit --no-fund --ignore-scripts three@0.170.0 playwright@1.65.1 esbuild@0.28.2 postprocessing@6.39.6
 
       - name: Compilar o motor Cinema (three.js)
         working-directory: stickforge
@@ -52,12 +49,12 @@ jobs:
           path: stickforge/out/5frames/
           if-no-files-found: warn
 
-      - name: Publicar os ficheiros no ramo render/5frames
+      - name: Publicar os frames no ramo render-frames
         if: success()
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b render/5frames
+          git checkout -b render-frames
           git add -f stickforge/out/5frames
           git commit -m "Render: 5 frames stick 2D no mundo 3D"
-          git push -f origin render/5frames
+          git push -f origin render-frames

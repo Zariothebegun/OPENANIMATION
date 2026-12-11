@@ -519,6 +519,57 @@ export const grassHD = () => ctex("grassHD", 1024, 1024, (g, r) => {
   }
 });
 
+const hexRGB = (hex: string) => {
+  const h = hex.replace("#", "");
+  const n = parseInt(h.length === 3 ? h.split("").map((c) => c + c).join("") : h, 16);
+  return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`;
+};
+
+/** Earth / dirt trail / sand in one hand-painted map, called by the kits as
+ *  `earthHD(key, base, cols)`: broad tonal patches (never a flat fill), grit, pebbles with a
+ *  top-left highlight, faint ruts and a few dry tufts. One 2048 px tile covers the `ground()`
+ *  tile (2.3 m trail, 4 m mountain trail, 8-12 m sand), so marks are sized for both scales. */
+export const earthHD = (key: string, base: string, cols = ["#8a7354", "#9b8460", "#77654c", "#a38c68"]) => {
+  const S = 2048, c = cols.map(hexRGB);
+  return ctex("earthHD_" + key, S, S, (g, r) => {
+    g.fillStyle = base; g.fillRect(0, 0, S, S);
+    for (let i = 0; i < 30; i++) { // broad patches ~0.2-0.8 m across, so the ground never reads flat
+      const x = U(r, 0, S), y = U(r, 0, S), rad = U(r, 200, 700), a = U(r, 0.07, 0.18), ci = i % 3 === 2 ? 2 : i % 2;
+      wrap2(S, S, x, y, rad * 1.4, (xx, yy) => blotch(g, xx, yy, rad, 1.4, c[ci], a));
+    }
+    for (let i = 0; i < 2400; i++) { // grit: loose grains, drawn as tiny squares (no highlights)
+      const x = U(r, 0, S), y = U(r, 0, S), s = U(r, 3, 8), dark = r() < 0.55;
+      const col = dark ? "rgba(58,46,32,0.26)" : "rgba(255,246,228,0.24)";
+      wrap2(S, S, x, y, s + 1, (xx, yy) => { g.fillStyle = col; g.fillRect(xx, yy, s, s); });
+    }
+    for (let i = 0; i < 520; i++) { // small stones: shadow, body, top-left light (3 passes, never a flat dot)
+      const x = U(r, 0, S), y = U(r, 0, S), s = U(r, 16, 38), rot = U(r, 0, TAU), sq = U(r, 0.7, 1);
+      const col = jit(r, pick(r, cols), 0.1, 6, 0.18), light = r() < 0.55 ? "rgba(255,250,238,0.5)" : "rgba(255,244,220,0.32)";
+      wrap2(S, S, x, y, s + 4, (xx, yy) => {
+        g.fillStyle = "rgba(50,38,26,0.3)"; g.beginPath(); g.ellipse(xx + s * 0.25, yy + s * 0.3, s, s * sq, rot, 0, TAU); g.fill();
+        g.fillStyle = col; g.beginPath(); g.ellipse(xx, yy, s, s * sq, rot, 0, TAU); g.fill();
+        g.fillStyle = light; g.beginPath(); g.ellipse(xx - s * 0.28, yy - s * 0.3, s * 0.42, s * sq * 0.42, rot, 0, TAU); g.fill();
+      });
+    }
+    for (let i = 0; i < 34; i++) { // faint ruts: long soft streaks, the way a walked trail dries
+      const x = U(r, 0, S), y = U(r, 0, S), w = U(r, 14, 46), h = U(r, 240, 760), a = U(r, 0.05, 0.12);
+      const gr = g.createLinearGradient(0, y, 0, y + h);
+      gr.addColorStop(0, "rgba(52,40,28,0)"); gr.addColorStop(0.5, `rgba(52,40,28,${a})`); gr.addColorStop(1, "rgba(52,40,28,0)");
+      wrapX(S, x, w, (xx) => { g.fillStyle = gr; g.fillRect(xx, y, w, h); });
+    }
+    g.lineWidth = 3; g.lineCap = "round";
+    for (let i = 0; i < 20; i++) { // dry tufts: sparse straw poking out of the earth
+      const x = U(r, 0, S), y = U(r, 0, S), lean = U(r, -12, 12), col = r() < 0.5 ? "rgba(120,134,62,0.45)" : "rgba(146,124,74,0.4)";
+      const n = 3 + Math.floor(r() * 3), h = U(r, 14, 34);
+      const paths = Array.from({ length: n }, (_, k) => [lean * (k - 1), h * U(r, 0.6, 1), U(r, -8, 8)]);
+      wrap2(S, S, x, y, h + 8, (xx, yy) => {
+        g.strokeStyle = col;
+        for (const [lx, lh, kx] of paths) { g.beginPath(); g.moveTo(xx, yy); g.lineTo(xx + lx + kx, yy - lh); g.stroke(); }
+      });
+    }
+  });
+};
+
 /** Plaster / timber / brick facade at 96 px/m (2x the old 48, capped at 2048 px a side). Windows as in the ref:
  *  white trim with a thin dark line (no heavy ink), mid-tone blue-violet glass (never near-black), two diagonal
  *  glints, curtains in about a third, louvred shutters. Same options object as facade(). */
