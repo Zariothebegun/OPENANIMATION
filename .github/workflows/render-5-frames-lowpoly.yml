@@ -1,0 +1,63 @@
+name: Render 5 frames (low-poly)
+
+# O /low-poly precisa de Node, Python, ffmpeg, Playwright e HyperFrames (npm),
+# por isso os 5 snapshots correm aqui. O repo das skills não é copiado para este repo:
+# o workflow busca o commit fixo abaixo e usa o kit de lá.
+on:
+  workflow_dispatch:
+  push:
+    branches: [lowpoly/5-frames]
+
+permissions:
+  contents: write
+
+env:
+  CAS: /tmp/claude-animation-skills
+  CAS_SHA: 53f914f7c694b4d4db707e34ebf9af5b3fc18814
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Buscar o repo das skills (commit fixo)
+        run: |
+          curl -fsSL -o /tmp/cas.tgz "https://codeload.github.com/artemnovitckii/claude-animation-skills/tar.gz/$CAS_SHA"
+          mkdir -p "$CAS" && tar xzf /tmp/cas.tgz -C "$CAS" --strip-components=1
+          ls "$CAS/skills/low-poly"
+
+      - name: Setup do kit (three, Playwright, GSAP, HyperFrames)
+        run: bash "$CAS/kit/setup.sh"
+
+      - name: Bibliotecas do Chromium
+        run: cd "$CAS/kit" && npx playwright install-deps chromium
+
+      - name: 5 frames (snapshots) + clip
+        run: bash animacoes/render5_lowpoly.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lowpoly-5frames
+          path: animacoes/out-lowpoly/
+          if-no-files-found: warn
+
+      - name: Publicar no ramo render-lowpoly
+        if: always()
+        run: |
+          test -d animacoes/out-lowpoly || { echo "sem frames para publicar"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b render-lowpoly
+          git add -f animacoes/out-lowpoly
+          git diff --cached --quiet || git commit -m "Render: 5 frames low-poly"
+          git push -f origin render-lowpoly
