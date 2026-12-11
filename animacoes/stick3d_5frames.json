@@ -1,0 +1,75 @@
+{
+  "meta": {
+    "engine": "cinema",
+    "style": "painted",
+    "format": "16:9",
+    "fps": 12,
+    "lang": "pt-br",
+    "quality": "draft",
+    "captions": { "enabled": false },
+    "transition": "whip"
+  },
+  "scenes": [
+    {
+      "id": "rua",
+      "bg": { "kind": "set3d", "kit": "street" },
+      "shot": "dolly_in",
+      "autoCoverage": false,
+      "dur": 2.25,
+      "actors": [
+        {
+          "id": "ana",
+          "char": "blue",
+          "face": "happy",
+          "x": -0.55,
+          "z": 0.5,
+          "from": { "x": -3.2, "z": 2.8 },
+          "enter": 1.1
+        },
+        {
+          "id": "rui",
+          "char": "red",
+          "face": "smug",
+          "x": 0.6,
+          "z": -0.2,
+          "toward": "ana"
+        }
+      ],
+      "beats": [
+        { "t": 1.1, "actor": "ana", "act": "wave", "dur": 0.8 },
+        { "t": 1.5, "actor": "rui", "face": "happy" },
+        { "t": 1.9, "actor": "ana", "to": { "x": 0.35, "z": 0.35 }, "dur": 0.7, "act": "walk" }
+      ]
+    },
+    {
+      "id": "praca",
+      "bg": { "kind": "set3d", "kit": "plaza_night" },
+      "shot": "crane",
+      "autoCoverage": false,
+      "dur": 2.25,
+      "actors": [
+        {
+          "id": "ana",
+          "char": "blue",
+          "face": "excited",
+          "x": -0.6,
+          "z": 0.6,
+          "from": { "x": -2.4, "z": 2.6 },
+          "enter": 1
+        },
+        {
+          "id": "rui",
+          "char": "red",
+          "face": "grin",
+          "x": 0.7,
+          "z": 0.1,
+          "toward": "ana"
+        }
+      ],
+      "beats": [
+        { "t": 0.9, "actor": "ana", "to": { "x": 0.45, "z": 0.4 }, "dur": 0.8, "act": "walk" },
+        { "t": 1.8, "actor": "ana", "act": "celebrate", "dur": 0.8 }
+      ]
+    }
+  ]
+}

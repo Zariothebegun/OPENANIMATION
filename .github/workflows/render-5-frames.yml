@@ -1,0 +1,63 @@
+name: Render 5 frames (stick 2D no mundo 3D)
+
+# O motor precisa de Node + Chromium (Playwright) + ffmpeg, por isso o render corre aqui.
+on:
+  workflow_dispatch:
+  push:
+    branches: [video/5-frames]
+
+permissions:
+  contents: write
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Instalar dependências
+        working-directory: stickforge
+        run: |
+          if ! npm ci --no-audit --no-fund; then
+            echo "npm ci falhou; a instalar só o que o Cinema precisa"
+            npm install --no-audit --no-fund --ignore-scripts three@0.170.0 playwright@1.65.1 esbuild@0.28.2 postprocessing@6.39.6
+          fi
+
+      - name: Compilar o motor Cinema (three.js)
+        working-directory: stickforge
+        run: node src/cinema/build.mjs
+
+      - name: Chromium do Playwright
+        working-directory: stickforge
+        run: npx playwright install --with-deps chromium
+
+      - name: Validar o projecto
+        working-directory: stickforge
+        run: node src/cli.js validate ../animacoes/stick3d_5frames.json
+
+      - name: Renderizar 5 frames + vídeo
+        working-directory: stickforge
+        env:
+          SF_GPU: '0'
+        run: bash ../animacoes/render5.sh
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stick3d-5frames
+          path: stickforge/out/5frames/
+          if-no-files-found: warn
+
+      - name: Publicar os ficheiros no ramo render/5frames
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b render/5frames
+          git add -f stickforge/out/5frames
+          git commit -m "Render: 5 frames stick 2D no mundo 3D"
+          git push -f origin render/5frames
